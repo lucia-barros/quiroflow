@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b192e" />
+<title>Avisos al acompañante · QUIROFLOW (simulación)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#e9eef5;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,system-ui,sans-serif;color:#0f172a}
+  .app{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;background:#f4f6fa}
+  header{position:sticky;top:0;z-index:2;background:#0b192e;color:#fff;padding:14px 16px calc(12px);display:flex;align-items:center;gap:12px}
+  .av{width:40px;height:40px;border-radius:50%;background:#1260dd;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+  header .n{font-weight:700}header .s{font-size:12px;opacity:.75}
+  .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;display:inline-block;margin-right:5px}
+  .dot.on{background:#22c55e}
+  main{flex:1;padding:16px 12px 24px;display:flex;flex-direction:column;gap:10px}
+  .sys{align-self:center;background:#dde5f0;color:#475569;font-size:12px;border-radius:10px;padding:5px 10px;text-align:center;max-width:90%}
+  .msg{align-self:flex-start;max-width:85%;background:#fff;border-radius:18px 18px 18px 4px;padding:10px 13px;box-shadow:0 1px 2px rgba(15,23,42,.08);animation:in .35s ease}
+  .msg .t{font-size:11px;color:#94a3b8;text-align:right;margin-top:4px}
+  @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+  .card h2{margin:0 0 8px;font-size:18px}
+  .card p{margin:8px 0;color:#334155}
+  .code{font:800 28px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;color:#0b192e}
+  button{width:100%;border:0;border-radius:12px;padding:14px;font:600 16px inherit;font-family:inherit;background:#1260dd;color:#fff;margin-top:10px;cursor:pointer}
+  button.sec{background:#e2e8f0;color:#0f172a}
+  .foot{font-size:11px;color:#64748b;text-align:center;padding:0 16px 18px}
+  details{font-size:12px;color:#475569;margin-top:6px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="av">Q</div>
+    <div><div class="n">QUIROFLOW · Avisos</div><div class="s"><span id="dot" class="dot"></span><span id="estado">Simulación académica</span></div></div>
+  </header>
+  <main id="main">
+    <div class="card" id="consent">
+      <h2>Avisos sobre su familiar</h2>
+      <p>El paciente con código de seguimiento</p>
+      <div class="code" id="code">C15</div>
+      <p>ha autorizado que este teléfono reciba avisos generales durante su intervención: fin de la intervención, llegada a recuperación y alta. Los mensajes no incluyen ningún dato clínico.</p>
+      <button id="ok">Acepto recibir los avisos</button>
+      <button class="sec" id="no">No, gracias</button>
+      <details><summary>¿Qué es esto?</summary>Es una demostración del prototipo académico QUIROFLOW (Prácticas de Tecnología Hospitalaria, Universidade de Vigo). Simula un servicio de avisos al acompañante. Los datos son ficticios y no se guarda ningún número de teléfono.</details>
+    </div>
+  </main>
+  <div class="foot">Simulación académica con datos ficticios · No es un servicio del hospital</div>
+</div>
+<script>
+(function () {
+  var NTFY = 'https://ntfy.sh/';
+  var h = decodeURIComponent(location.hash.slice(1)).split('/');
+  var topic = (h[0] || '').replace(/[^A-Za-z0-9_-]/g, '');
+  var code = (h[1] || 'C15').replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'C15';
+  var main = document.getElementById('main');
+  document.getElementById('code').textContent = code;
+  var KEY = 'quiroflow-familiar:' + topic;
+  var seen = {}, since = null, es = null, audio = null;
+
+  function setState(on, txt) { document.getElementById('dot').className = 'dot' + (on ? ' on' : ''); document.getElementById('estado').textContent = txt; }
+  function hhmm(sec) { var d = new Date(sec * 1000); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function sys(text) { var d = document.createElement('div'); d.className = 'sys'; d.textContent = text; main.appendChild(d); }
+  function beep() {
+    try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) {}
+    try {
+      if (!audio) return; var o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 880; g.gain.setValueAtTime(0.0001, audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.35);
+      o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.4);
+    } catch (e) {}
+  }
+  function show(m, quiet) {
+    if (!m || m.event !== 'message' || seen[m.id]) return;
+    seen[m.id] = 1; since = m.id;
+    var d = document.createElement('div'); d.className = 'msg';
+    var p = document.createElement('div'); p.textContent = m.message;
+    var t = document.createElement('div'); t.className = 't'; t.textContent = hhmm(m.time);
+    d.appendChild(p); d.appendChild(t); main.appendChild(d);
+    window.scrollTo(0, document.body.scrollHeight);
+    if (!quiet) { beep(); try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('QUIROFLOW · Aviso', { body: m.message }); } catch (e) {} }
+  }
+  function backfill(quiet) {
+    var q = since ? 'since=' + since : 'since=' + (localStorage.getItem(KEY) || Math.floor(Date.now() / 1000));
+    return fetch(NTFY + topic + '/json?poll=1&' + q).then(function (r) { return r.text(); }).then(function (t) {
+      t.split('\n').forEach(function (l) { if (l.trim()) { try { show(JSON.parse(l), quiet); } catch (e) {} } });
+    }).catch(function () {});
+  }
+  function listen() {
+    if (es) es.close();
+    es = new EventSource(NTFY + topic + '/sse');
+    es.onopen = function () { setState(true, 'Conectado · recibiendo avisos'); };
+    es.onerror = function () { setState(false, 'Reconectando…'); };
+    es.onmessage = function (e) { try { show(JSON.parse(e.data)); } catch (x) {} };
+  }
+  function start(resume) {
+    document.getElementById('consent').remove();
+    if (!resume) localStorage.setItem(KEY, String(Math.floor(Date.now() / 1000) - 5));
+    sys('Avisos activados para el código ' + code + '. Puede salir de la sala de espera; le escribiremos aquí.');
+    backfill(true).then(listen);
+    fetch(NTFY, { method: 'POST', body: JSON.stringify({ topic: topic + '-ok', message: 'conectado ' + code }) }).catch(function () {});
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) backfill(false); });
+  }
+
+  if (!topic) { document.getElementById('consent').innerHTML = '<h2>Enlace incompleto</h2><p>Escanee de nuevo el código QR de la demostración.</p>'; return; }
+  document.getElementById('ok').onclick = function () {
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+    start(false);
+  };
+  document.getElementById('no').onclick = function () {
+    document.getElementById('consent').innerHTML = '<h2>De acuerdo</h2><p>No recibirá avisos en este teléfono. El personal le informará directamente.</p>';
+  };
+  if (localStorage.getItem(KEY)) { start(true); }
+})();
+</script>
+</body>
+</html>
